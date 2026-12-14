@@ -16,15 +16,15 @@ Schema:
 |----|--------|---------|--------|
 | BLK-001 | ✓ resolved | DB/migrations | Migrations SQL non générées |
 | BLK-002 | ✓ resolved | Auth | Login email+password au lieu magic link |
-| BLK-003 | open | Build/ESLint | @eslint/eslintrc manquant |
+| BLK-003 | ✓ resolved | Build/ESLint | @eslint/eslintrc manquant — `next lint` passe (vérifié 2026-12-14) |
 | BLK-004 | open | DB/Neon | fetchConnectionCache déprécié |
 | BLK-005 | open | Auth/secrets | BETTER_AUTH_SECRET trop court |
-| BLK-006 | open | Deploy/Render | Env vars à configurer |
-| BLK-007 | open | DB/prod | Production Neon non tracée |
+| BLK-006 | ✓ resolved | Deploy/Render | Env vars à configurer — prod en ligne (vérifié 2026-12-14) |
+| BLK-007 | ✓ resolved | DB/prod | Production Neon non tracée — prod suivie par __drizzle_migrations (check 2026-11-09) |
 | BLK-008 | open | Build/Next | /404 : Html importé hors _document |
 | BLK-009 | ✓ resolved | Auth | Chaîne 5 bugs auth — magic link 500 |
 | BLK-010 | open | Build/Tailwind | tailwind.config.ts require() dans ESM |
-| BLK-011 | open | Security/prod | dev-login route dans le build |
+| BLK-011 | workaround | Security/prod | dev-login dans le build — action + boutons bloqués hors NODE_ENV=development, absent de /login en prod (vérifié 2026-12-14), test de garde |
 
 ---
 

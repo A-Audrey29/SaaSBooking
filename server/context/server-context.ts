@@ -4,13 +4,16 @@
  * Provides:
  * - getServerContext(): returns { userId, centreId, role } from session
  * - requireRole(): redirects if role not in allowed list
- * - applyCenterScope(): applies centre_id filter to queries (bypass for super_admin)
+ *
+ * Centre isolation: every query filters explicitly on ctx.centreId (never a
+ * client value). The former generic applyCenterScope() helper was unused and
+ * silently dropped the centre filter on tables without deleted_at: removed.
  */
 
 import { headers } from "next/headers";
 import { auth } from "@/server/auth/config";
 import { redirect } from "next/navigation";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@/server/db/client";
 import { CURRENT_CGU_VERSION, ROLES_REQUIRING_CGU } from "@/server/constants/legal";
 
@@ -81,41 +84,6 @@ export async function requireRole(...allowed: AppRole[]): Promise<ServerContext>
   }
 
   return ctx;
-}
-
-/**
- * Apply center scope to a query.
- * - If user is super_admin, no filter applied (sees all centres)
- * - Otherwise, filters by centreId and excludes soft-deleted records
- *
- * Usage:
- *   const query = db.select().from(centres);
- *   const scopedQuery = applyCenterScope(ctx, query);
- *
- * TODO V1.5: Use proper generic typing with Drizzle.
- */
-export function applyCenterScope(
-  ctx: ServerContext,
-  query: any
-): any {
-  if (ctx.role === "super_admin") {
-    // Super admin sees all, just filter soft deletes
-    return query.where((table: any) => {
-      if (table.deletedAt) {
-        return isNull(table.deletedAt);
-      }
-      return undefined;
-    });
-  }
-
-  // Regular users see their centre only
-  return query.where((table: any) => {
-    if (!table.centreId || !table.deletedAt) return undefined;
-    return and(
-      eq(table.centreId, ctx.centreId!),
-      isNull(table.deletedAt)
-    );
-  });
 }
 
 /**

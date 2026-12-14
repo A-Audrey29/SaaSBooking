@@ -5,6 +5,7 @@ config(); // fallback on .env
 import { neon, neonConfig } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as schema from "../server/db/schema";
+import { assertSafeToWipe } from "./lib/seed-guard";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Seed script refuses to run in production");
@@ -34,6 +35,10 @@ async function createCredentialAccount(db: ReturnType<typeof drizzle>, userId: s
 
 async function main() {
   console.log("→ Seeding database...");
+
+  // Refuse to wipe a database that holds real accounts (e.g. prod URL by mistake).
+  const existing = await db.select({ email: schema.user.email }).from(schema.user);
+  assertSafeToWipe(existing.map((u) => u.email), process.env.SEED_ALLOW_WIPE);
 
   // Clear existing data (order matters due to FK constraints)
   await db.delete(schema.ticketSlot);
