@@ -21,6 +21,7 @@ Schema:
 | BDR-022 | 2026-06-15 | Workshop/Centre | workshop.centreId nullable = catalogue partagé admin |
 | BDR-024 | 2026-06-18 | Project/Centre | project_centre N-N réactivée — projet multi-centre (PasserelleCAP) |
 | BDR-023 | 2026-06-17 | Workshop/Centre | createWorkshop insère centreId=NULL (global) intentionnellement en V1 — à passer depuis le projet parent quand ateliers privés seront supportés |
+| BDR-027 | 2026-12-14 | Qualité/Sécurité | Tests Vitest obligatoires (prod), garde du seed, CLAUDE.md fusionné avec les garde-fous |
 | BDR-017 | 2026-06-09 | Référent/Dispo | Prestataires non contraints par centre en V1 |
 | BDR-018 | 2026-06-09 | Référent/UX | Redirect post-création séance → calendrier dispos filtré |
 | BDR-001 | 2026-05-11 | Auth | Better Auth (magic link V1) |
@@ -286,3 +287,16 @@ Schema:
 - **Limites connues**: `last_login_at` NULL pour un utilisateur dont toutes les sessions ont été supprimées avant la migration (déconnexion, changement d'email BDR-025). La date = dernière **connexion** (création de session), pas la dernière visite : un utilisateur resté connecté n'est pas mis à jour.
   - **Aperçu avant envoi** (choix Audrey) dans les fenêtres « Envoyer / Renvoyer l'invitation » et « Annuler la demande ». Server actions en lecture seule (`previewInvitationEmail`, `previewResendInvitationEmail`, `previewCancellationEmail`) qui appellent les **mêmes** `build*Email()` que l'envoi réel → l'aperçu ne peut pas diverger. Lien personnel remplacé par `PREVIEW_LINK_PLACEHOLDER` (le token n'existe qu'à l'envoi). Un aperçu en erreur ne bloque jamais l'envoi.
 - **Status**: active — migration 0023 appliquée sur **dev** le 2026-11-04, **pas en prod**.
+  - Check prod lecture seule 2026-11-09 (`scripts/check-prod-before-0023.ts`) : prod exactement à 0022, ni `email_log` ni `last_login_at` présents → seule la 0023 passera, pas de conflit. 35 users, 8 avec session (backfill) ; 27 afficheront « Jamais » jusqu'à leur prochaine connexion. Ordre prod : backup Neon `backup-avant-0023` → merge PR #30 puis #31 → `db:migrate` prod → déploiement Render.
+
+### BDR-027: Tests obligatoires, garde du seed, CLAUDE.md unique
+- **Date**: 2026-12-14
+- **Decision**:
+  - L'interdit V1 « pas de tests » est levé : le SaaS est en prod. Vitest, tests unitaires sans base (`pnpm check` = typecheck + lint + tests, obligatoire avant commit).
+  - Test de garde `server/security/server-actions-auth.test.ts` : chaque server action exportée appelle `requireRole`/`requireAuth`/`getServerContext`, sauf liste publique explicite (login, dev-login, forgot/reset password, setupPassword).
+  - `scripts/lib/seed-guard.ts` : le seed refuse de vider une base contenant un compte non-seed (dérogation `SEED_ALLOW_WIPE=yes`, dev uniquement). NODE_ENV ne protégeait que la machine, pas la base visée.
+  - `applyCenterScope()` supprimé : inutilisé, et il retirait le filtre centre sur les tables sans `deleted_at`.
+  - Zod 4 : `.trim().toLowerCase()` avant `.email()` (avant : un email collé avec un espace était refusé).
+  - `CLAUDE-CODE-GARDE-FOUS.md` fusionné dans `CLAUDE.md` (contradiction psql levée : accès DB par script tsx uniquement).
+- **Why**: Prod utilisée ; consignes contradictoires et périmées ; aucun filet contre une régression.
+- **Status**: active

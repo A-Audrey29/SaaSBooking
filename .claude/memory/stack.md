@@ -7,7 +7,7 @@
 | Framework | Next.js 15 App Router + TypeScript (full-stack) |
 | DB | Neon Postgres (plan Launch ~5 $/mois) |
 | ORM | Drizzle ORM + drizzle-kit |
-| Auth | Better Auth (magic link uniquement V1) |
+| Auth | Better Auth — email + mot de passe, invitation par lien (magic link abandonné) |
 | UI | shadcn/ui + Tailwind CSS |
 | Forms / Validation | React Hook Form + Zod |
 | Email | Resend |
