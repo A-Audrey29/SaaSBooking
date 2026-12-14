@@ -7,7 +7,8 @@ ni conflit introduit sans le signaler.
 ## ⚠️ Le SaaS est EN PRODUCTION et utilisé
 - Prod : https://resapresta.fr — Render (service `ResaPresta`) + Neon (branche production).
 - Des centres sociaux et des prestataires réels l'utilisent. Toute erreur touche de vraies personnes.
-- `main` = ce qui part en prod (déploiement Render manuel). Jamais de commit ni de push direct sur `main`.
+- `main` = ce qui part en prod : Render redéploie automatiquement à chaque fusion dans `main` (autoDeploy: yes, vérifié 2026-12-14).
+  Fusionner = déployer. Jamais de commit ni de push direct sur `main`.
 
 ## Mission
 Plateforme B2B de coordination centres sociaux ↔ prestataires pour des ateliers multi-séances.
@@ -30,7 +31,9 @@ pnpm db:migrate   # applique les migrations (GO explicite, voir plus bas)
 
 ## Règles d'architecture (non négociables)
 - **Schéma Drizzle TS = source de vérité.** Toute migration SQL a son équivalent dans le schéma TS.
-- **Migrations séparées du build Render** (`db:migrate` ≠ build).
+- **Migrations hors du build** (`db:migrate` ≠ `build`). ⚠️ Mais Render lance `npm run db:migrate` en *pre-deploy* à chaque
+  déploiement (vérifié 2026-12-14) : fusionner une PR qui contient une migration l'applique en prod automatiquement.
+  Donc : sauvegarde Neon AVANT de fusionner toute PR avec migration.
 - **Migrations réversibles** : chaque nouvelle migration contient un commentaire `-- rollback:` avec
   l'opération inverse. Les migrations déjà appliquées ne sont jamais modifiées.
 - **ServerContext centralisé** `{ userId, centreId, role }` (`server/context/server-context.ts`).
