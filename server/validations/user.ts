@@ -4,7 +4,7 @@ const roleEnum = z.enum(["super_admin", "referent", "provider"]);
 
 export const CreateUserSchema = z
   .object({
-    email: z.string().email("Format email invalide").toLowerCase().trim(),
+    email: z.string().trim().toLowerCase().email("Format email invalide"),
     name: z.string().min(2, "Nom min 2 caractères").max(100, "Nom max 100 caractères").trim(),
     role: roleEnum,
     centreId: z.string().uuid("centreId invalide").nullable().default(null),
@@ -28,7 +28,7 @@ export const CreateUserSchema = z
 export const UpdateUserSchema = z
   .object({
     id: z.string().uuid("ID invalide"),
-    email: z.string().email("Format email invalide").toLowerCase().trim(),
+    email: z.string().trim().toLowerCase().email("Format email invalide"),
     role: roleEnum,
     centreId: z.string().uuid("centreId invalide").nullable().default(null),
   })
@@ -58,7 +58,7 @@ export const ResendInvitationSchema = z.object({
 
 /** Preview of the invitation email before createUser (form already validated client-side). */
 export const PreviewInvitationSchema = z.object({
-  email: z.string().email("Format email invalide").toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email("Format email invalide"),
   name: z.string().max(100).trim().nullable().default(null),
 });
 export type PreviewInvitationInput = z.input<typeof PreviewInvitationSchema>;
@@ -78,7 +78,7 @@ export const AcceptCguSchema = z.object({
 });
 
 export const RequestPasswordResetSchema = z.object({
-  email: z.string().email("Format email invalide").toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email("Format email invalide"),
 });
 
 export const ResetPasswordSchema = z.object({

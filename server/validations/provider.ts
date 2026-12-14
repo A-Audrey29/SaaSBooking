@@ -3,7 +3,7 @@ import { z } from "zod";
 export const UpdateProviderSchema = z.object({
   id: z.string().uuid(),
   nom: z.string().min(2).max(200).trim(),
-  email: z.string().email().trim(),
+  email: z.string().trim().email(),
   telephone: z.preprocess(
     (v) => (v === "" || v === null || v === undefined ? null : v),
     z.string().max(30).trim().nullable()
