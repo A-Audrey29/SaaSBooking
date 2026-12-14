@@ -19,6 +19,10 @@ V1 Guadeloupe (en prod). V2 France en préparation : `docs/spec-v2.md`, `docs/pl
 Next.js 15 App Router + TypeScript · Drizzle ORM · Neon Postgres · Better Auth (email + mot de passe,
 invitation par lien à usage unique ; pas de magic link) · shadcn/ui + Tailwind · React Hook Form + Zod 4 ·
 Resend · Render. Tests : Vitest. Gestionnaire : pnpm.
+Suivi des erreurs : Sentry (org `feves-4g`, projet `resapresta`, région UE). Config dans `sentry.shared.ts` :
+aucune donnée personnelle envoyée (testé), pas de Session Replay. Ne jamais relâcher ces réglages sans Audrey.
+Variables Render : `NEXT_PUBLIC_SENTRY_DSN` (active Sentry, lue au build) ; `SENTRY_AUTH_TOKEN` (optionnel,
+source maps — secret, jamais commité).
 Maquette Lovable d'origine (jetable) : https://github.com/A-Audrey29/atelier-fleuri.git
 
 ## Commandes

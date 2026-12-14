@@ -22,6 +22,7 @@ Schema:
 | BDR-024 | 2026-06-18 | Project/Centre | project_centre N-N réactivée — projet multi-centre (PasserelleCAP) |
 | BDR-023 | 2026-06-17 | Workshop/Centre | createWorkshop insère centreId=NULL (global) intentionnellement en V1 — à passer depuis le projet parent quand ateliers privés seront supportés |
 | BDR-027 | 2026-12-14 | Qualité/Sécurité | Tests Vitest obligatoires (prod), garde du seed, CLAUDE.md fusionné avec les garde-fous |
+| BDR-028 | 2026-12-14 | Monitoring | Sentry (gratuit, région UE), sans données personnelles ni Session Replay |
 | BDR-017 | 2026-06-09 | Référent/Dispo | Prestataires non contraints par centre en V1 |
 | BDR-018 | 2026-06-09 | Référent/UX | Redirect post-création séance → calendrier dispos filtré |
 | BDR-001 | 2026-05-11 | Auth | Better Auth (magic link V1) |
@@ -299,4 +300,12 @@ Schema:
   - Zod 4 : `.trim().toLowerCase()` avant `.email()` (avant : un email collé avec un espace était refusé).
   - `CLAUDE-CODE-GARDE-FOUS.md` fusionné dans `CLAUDE.md` (contradiction psql levée : accès DB par script tsx uniquement).
 - **Why**: Prod utilisée ; consignes contradictoires et périmées ; aucun filet contre une régression.
+- **Status**: active
+
+### BDR-028: Suivi des erreurs avec Sentry, sans données personnelles
+- **Date**: 2026-12-14
+- **Decision**: Sentry offre gratuite (1 utilisateur, 5 000 erreurs/mois), organisation `feves-4g` en **région UE** (de.sentry.io), projet `resapresta`. SDK `@sentry/nextjs` 11. `dataCollection` tout coupé (identité, cookies, en-têtes, corps, query, paramètres SQL, variables) — vérifié sur un vrai événement de test. Pas de Session Replay ni de widget de feedback. Activé seulement si `NEXT_PUBLIC_SENTRY_DSN` est défini.
+- **Why**: Aucune alerte en cas d'erreur en prod. Outil maison écarté : regroupement des erreurs, source maps et anti-spam d'alertes = des jours de travail pour faire moins bien qu'un service gratuit.
+- **Alternatives**: outil interne (table + email Resend) — rejeté ; Session Replay — rejeté (données de centres sociaux).
+- **Limites**: les erreurs « attrapées » dans les server actions (`try/catch` qui renvoie `{ ok: false }`) ne remontent pas encore. Réglage org « Prevent Storing of IP Addresses » à activer à la main (le jeton CLI n'a pas le droit).
 - **Status**: active
