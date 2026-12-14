@@ -286,7 +286,7 @@ Schema:
 - **Why**: Donner au super_admin une vision de l'activité sans ouvrir Neon ni Resend. Pas de relance automatique : jobs async interdits en V1.
 - **Limites connues**: `last_login_at` NULL pour un utilisateur dont toutes les sessions ont été supprimées avant la migration (déconnexion, changement d'email BDR-025). La date = dernière **connexion** (création de session), pas la dernière visite : un utilisateur resté connecté n'est pas mis à jour.
   - **Aperçu avant envoi** (choix Audrey) dans les fenêtres « Envoyer / Renvoyer l'invitation » et « Annuler la demande ». Server actions en lecture seule (`previewInvitationEmail`, `previewResendInvitationEmail`, `previewCancellationEmail`) qui appellent les **mêmes** `build*Email()` que l'envoi réel → l'aperçu ne peut pas diverger. Lien personnel remplacé par `PREVIEW_LINK_PLACEHOLDER` (le token n'existe qu'à l'envoi). Un aperçu en erreur ne bloque jamais l'envoi.
-- **Status**: active — migration 0023 appliquée sur **dev** le 2026-11-04, **pas en prod**.
+- **Status**: active — migration 0023 appliquée en dev le 2026-11-04 puis **en prod** (vérifié 2026-12-14 : dernière migration prod = 0023, `email_log` et `last_login_at` présents).
   - Check prod lecture seule 2026-11-09 (`scripts/check-prod-before-0023.ts`) : prod exactement à 0022, ni `email_log` ni `last_login_at` présents → seule la 0023 passera, pas de conflit. 35 users, 8 avec session (backfill) ; 27 afficheront « Jamais » jusqu'à leur prochaine connexion. Ordre prod : backup Neon `backup-avant-0023` → merge PR #30 puis #31 → `db:migrate` prod → déploiement Render.
 
 ### BDR-027: Tests obligatoires, garde du seed, CLAUDE.md unique
