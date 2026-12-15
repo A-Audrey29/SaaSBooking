@@ -226,6 +226,7 @@ function EditProjectForm({ project, centres, onSuccess, onCancel }: EditProps) {
     resolver: zodResolver(UpdateProjectSchema) as Resolver<UpdateProjectInput>,
     defaultValues: {
       id: project.id,
+      centreIds: project.centres.map((c) => c.id),
       nom: project.nom,
       description: project.description ?? "",
       financeur: project.financeur ?? "",
@@ -248,26 +249,43 @@ function EditProjectForm({ project, centres, onSuccess, onCancel }: EditProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-        <div className="space-y-1">
-          <p className="text-sm font-medium">Centres participants</p>
-          <div className="flex flex-wrap gap-1">
-            {project.centres.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucun centre associé</p>
-            ) : (
-              project.centres.map((c) => (
-                <span
-                  key={c.id}
-                  className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
-                >
-                  {c.nom}
-                </span>
-              ))
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Pour modifier les centres, contacter un super-admin.
-          </p>
-        </div>
+        <FormField
+          control={form.control}
+          name="centreIds"
+          render={() => (
+            <FormItem>
+              <FormLabel>Centres participants</FormLabel>
+              <p className="text-xs text-muted-foreground">
+                Cochez les centres qui participent à ce projet.
+              </p>
+              <div className="space-y-2 mt-1">
+                {centres.map((centre) => (
+                  <Controller
+                    key={centre.id}
+                    control={form.control}
+                    name="centreIds"
+                    render={({ field }) => (
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={field.value.includes(centre.id)}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              field.onChange([...field.value, centre.id]);
+                            } else {
+                              field.onChange(field.value.filter((id) => id !== centre.id));
+                            }
+                          }}
+                        />
+                        <span className="text-sm">{centre.nom}</span>
+                      </label>
+                    )}
+                  />
+                ))}
+              </div>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
         <FormField
           control={form.control}
           name="nom"
