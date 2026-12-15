@@ -309,3 +309,13 @@ Schema:
 - **Alternatives**: outil interne (table + email Resend) — rejeté ; Session Replay — rejeté (données de centres sociaux).
 - **Limites**: les erreurs « attrapées » dans les server actions (`try/catch` qui renvoie `{ ok: false }`) ne remontent pas encore. Réglage org « Prevent Storing of IP Addresses » à activer à la main (le jeton CLI n'a pas le droit).
 - **Status**: active
+
+### BDR-029: Annuaire de prestataires à côté de Passerelle CAP (remplace spec-v2)
+- **Date**: 2026-12-15
+- **Decision**:
+  - `docs/spec-v2.md` (table `supplier` séparée, inscription publique, 9 formulaires, coffre-fort) est remplacée par un plan en 4 lots : 1 rattachement des centres aux projets + cloisonnement des ateliers ; 2 métiers choisis par projet (`project_metier`) ; 3 label « Recommandé FEVES » sur `provider` ; 4 annuaire (besoin → recherche → contact direct ou demande que le prestataire confirme en fixant l'horaire).
+  - Tous les centres ont accès à l'annuaire par défaut. Seuls les centres cochés dans le projet (`project_centre`) font Passerelle CAP.
+  - Lot 1 étape A : la liste des centres d'un projet devient modifiable dans Paramètres (avant : choisie à la création seulement). Un lien retiré est supprimé de `project_centre` (table de liaison sans `deleted_at`) ; la trace avant/après est dans `audit_log`.
+  - Pas de stockage de documents au MVP : l'admin note seulement les pièces vues (type, date de validité). Avis, paiement, devis : plus tard.
+- **Why**: Les centres CAP sont fragiles en numérique : rien ne doit changer pour eux. spec-v2 visait des fournisseurs industriels, sans réservation, et elle était trop lourde pour une développeuse seule.
+- **Status**: active
