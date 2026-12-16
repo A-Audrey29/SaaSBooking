@@ -26,7 +26,7 @@ const items: NavItem[] = [
   },
   {
     href: "/app/providers",
-    label: "Prestataires",
+    label: "Annuaire",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
         <path d="M20 21a8 8 0 1 0-16 0" />
