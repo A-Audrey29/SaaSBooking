@@ -1,7 +1,8 @@
 import "server-only";
 
-import { eq, isNull, and, or, count, min, sql, not } from "drizzle-orm";
+import { eq, isNull, isNotNull, and, or, count, min, sql, not } from "drizzle-orm";
 import { db, schema } from "@/server/db/client";
+import { canCentreUseWorkshop } from "@/server/lib/workshop-access";
 
 export async function listWorkshopsForCentre(centreId: string) {
   const workshops = await db
@@ -16,10 +17,22 @@ export async function listWorkshopsForCentre(centreId: string) {
     .from(schema.workshop)
     .leftJoin(schema.workshopType, eq(schema.workshop.typeId, schema.workshopType.id))
     .leftJoin(schema.project, eq(schema.workshop.projectId, schema.project.id))
+    .leftJoin(
+      schema.projectCentre,
+      and(
+        eq(schema.projectCentre.projectId, schema.workshop.projectId),
+        eq(schema.projectCentre.centreId, centreId)
+      )
+    )
     .where(
       and(
         isNull(schema.workshop.deletedAt),
-        or(isNull(schema.workshop.centreId), eq(schema.workshop.centreId, centreId)),
+        // Même règle que canCentreUseWorkshop (server/lib/workshop-access.ts) :
+        // atelier privé du centre, ou atelier global d'un projet auquel le centre est rattaché.
+        or(
+          eq(schema.workshop.centreId, centreId),
+          and(isNull(schema.workshop.centreId), isNotNull(schema.projectCentre.centreId))
+        ),
         // Exclure les workshops dont le projet parent est soft-deleté
         or(isNull(schema.workshop.projectId), isNull(schema.project.deletedAt))
       )
@@ -388,7 +401,12 @@ export async function listSessionGroupsForProject(projectId: string) {
 
 export type ProjectSessionListItem = Awaited<ReturnType<typeof listSessionGroupsForProject>>[number];
 
-export async function getWorkshopWithType(workshopId: string) {
+/**
+ * Loads a workshop only if the given centre may book it (see canCentreUseWorkshop).
+ * Returns null when the workshop does not exist OR the centre has no access:
+ * callers answer the same "not found" in both cases.
+ */
+export async function getWorkshopForCentre(workshopId: string, centreId: string) {
   const [row] = await db
     .select({
       id: schema.workshop.id,
@@ -398,10 +416,42 @@ export async function getWorkshopWithType(workshopId: string) {
       typeId: schema.workshop.typeId,
       typeNom: schema.workshopType.nom,
       centreId: schema.workshop.centreId,
+      workshopDeletedAt: schema.workshop.deletedAt,
+      projectDeletedAt: schema.project.deletedAt,
+      linkedCentreId: schema.projectCentre.centreId,
     })
     .from(schema.workshop)
     .leftJoin(schema.workshopType, eq(schema.workshop.typeId, schema.workshopType.id))
+    .leftJoin(schema.project, eq(schema.workshop.projectId, schema.project.id))
+    .leftJoin(
+      schema.projectCentre,
+      and(
+        eq(schema.projectCentre.projectId, schema.workshop.projectId),
+        eq(schema.projectCentre.centreId, centreId)
+      )
+    )
     .where(eq(schema.workshop.id, workshopId));
 
-  return row ?? null;
+  if (!row) return null;
+
+  const allowed = canCentreUseWorkshop(
+    {
+      workshopCentreId: row.centreId,
+      workshopDeleted: row.workshopDeletedAt !== null,
+      projectDeleted: row.projectDeletedAt !== null,
+      centreLinkedToProject: row.linkedCentreId !== null,
+    },
+    centreId
+  );
+  if (!allowed) return null;
+
+  return {
+    id: row.id,
+    nom: row.nom,
+    seancesCount: row.seancesCount,
+    durationMin: row.durationMin,
+    typeId: row.typeId,
+    typeNom: row.typeNom,
+    centreId: row.centreId,
+  };
 }

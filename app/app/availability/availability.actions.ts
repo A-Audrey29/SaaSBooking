@@ -7,7 +7,7 @@ import { db, schema } from "@/server/db/client";
 import { requireRole } from "@/server/context/server-context";
 import { updateTicketSlotStatut } from "@/server/mutations/ticket-slot";
 import { logAudit } from "@/server/queries/audit";
-import { getWorkshopWithType } from "@/server/queries/session-group";
+import { getWorkshopForCentre } from "@/server/queries/session-group";
 import { getProviderById } from "@/server/queries/provider";
 import { sendAssignmentEmail } from "@/server/emails/send-assignment";
 
@@ -161,11 +161,10 @@ async function handleNewSession(
 ): Promise<ActionResult> {
   const { newSessionParams: np, slots } = parsed;
 
-  const workshop = await getWorkshopWithType(np.workshopId);
+  // ctx.centreId vérifié non nul dans sendCartRequests.
+  // null = atelier inexistant OU non autorisé pour ce centre (même message, pas de fuite d'info)
+  const workshop = await getWorkshopForCentre(np.workshopId, ctx.centreId!);
   if (!workshop) return { ok: false, error: "Atelier introuvable" };
-  if (workshop.centreId !== null && workshop.centreId !== ctx.centreId) {
-    return { ok: false, error: "Atelier non autorisé pour ce centre" };
-  }
 
   // Charger les slots du groupe
   const roleSlots = await db
