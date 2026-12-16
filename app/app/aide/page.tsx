@@ -103,7 +103,7 @@ export default function AideReferentPage() {
           {
             question: "Comment voir les disponibilités d'un prestataire ?",
             answer:
-              "Dans la section Prestataires, ouvrez la fiche du prestataire. Ses créneaux disponibles sont affichés dans son calendrier.",
+              "Dans la section Annuaire, ouvrez la fiche du prestataire. Ses créneaux disponibles sont affichés dans son calendrier.",
           },
         ]}
       />

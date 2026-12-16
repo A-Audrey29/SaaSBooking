@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ALL_METIERS, matchesDirectorySearch } from "./directory-search";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -39,8 +40,6 @@ interface ProvidersDirectoryClientProps {
   metiers: Metier[];
 }
 
-const ALL_METIERS = "all";
-
 function getInitials(nom: string): string {
   const parts = nom.trim().split(/\s+/);
   const first = parts[0]?.[0] ?? "";
@@ -54,18 +53,7 @@ export function ProvidersDirectoryClient({ providers, metiers }: ProvidersDirect
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null);
 
   const filteredProviders = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return providers.filter((provider) => {
-      const matchesMetier =
-        metierFilter === ALL_METIERS || provider.metierId === metierFilter;
-
-      if (!matchesMetier) return false;
-      if (!query) return true;
-
-      const haystack = `${provider.nom} ${provider.ville ?? ""}`.toLowerCase();
-      return haystack.includes(query);
-    });
+    return providers.filter((provider) => matchesDirectorySearch(provider, search, metierFilter));
   }, [providers, search, metierFilter]);
 
   return (
@@ -77,7 +65,7 @@ export function ProvidersDirectoryClient({ providers, metiers }: ProvidersDirect
 
       <div className="flex flex-col sm:flex-row gap-3 mt-6">
         <Input
-          placeholder="Rechercher un nom ou une ville..."
+          placeholder="Rechercher un nom, une ville ou un mot-clé..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="sm:flex-1"
@@ -149,11 +137,25 @@ export function ProvidersDirectoryClient({ providers, metiers }: ProvidersDirect
                 </div>
                 <div>
                   <p className="text-muted-foreground">Email</p>
-                  <p className="font-medium">{selectedProvider.email}</p>
+                  <a
+                    href={`mailto:${selectedProvider.email}`}
+                    className="font-medium text-primary underline underline-offset-2 break-all"
+                  >
+                    {selectedProvider.email}
+                  </a>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Téléphone</p>
-                  <p className="font-medium">{selectedProvider.telephone ?? "—"}</p>
+                  {selectedProvider.telephone ? (
+                    <a
+                      href={`tel:${selectedProvider.telephone.replace(/\s+/g, "")}`}
+                      className="font-medium text-primary underline underline-offset-2"
+                    >
+                      {selectedProvider.telephone}
+                    </a>
+                  ) : (
+                    <p className="font-medium">—</p>
+                  )}
                 </div>
                 {selectedProvider.bio && (
                   <div>
