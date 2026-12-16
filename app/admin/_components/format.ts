@@ -68,6 +68,9 @@ export const EMAIL_TYPE_LABEL: Record<string, string> = {
   cancellation: "Annulation",
   password_reset: "Mot de passe oublié",
   contact: "Formulaire contact",
+  directory_request: "Annuaire — demande",
+  directory_response: "Annuaire — réponse",
+  directory_cancellation: "Annuaire — annulation",
 };
 
 export const EMAIL_STATUS_LABEL: Record<string, string> = {

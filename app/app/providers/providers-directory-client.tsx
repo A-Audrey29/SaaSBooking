@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ALL_METIERS, matchesDirectorySearch } from "./directory-search";
+import { DirectoryRequestForm } from "./directory-request-form";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -33,6 +34,7 @@ interface Provider {
   metierNom: string | null;
   bio: string | null;
   createdAt: Date;
+  hasAccount: boolean;
 }
 
 interface ProvidersDirectoryClientProps {
@@ -162,6 +164,20 @@ export function ProvidersDirectoryClient({ providers, metiers }: ProvidersDirect
                     <p className="text-muted-foreground">À propos</p>
                     <p className="font-medium whitespace-pre-wrap">{selectedProvider.bio}</p>
                   </div>
+                )}
+              </div>
+              <div className="mt-6">
+                {selectedProvider.hasAccount ? (
+                  // key: fresh form for each provider opened
+                  <DirectoryRequestForm
+                    key={selectedProvider.id}
+                    providerId={selectedProvider.id}
+                    providerNom={selectedProvider.nom}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Ce prestataire ne reçoit pas encore de demande en ligne : contactez-le par téléphone ou par email.
+                  </p>
                 )}
               </div>
             </>
