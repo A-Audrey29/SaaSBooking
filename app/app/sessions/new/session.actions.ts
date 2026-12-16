@@ -6,7 +6,7 @@ import { db, schema } from "@/server/db/client";
 import { requireRole } from "@/server/context/server-context";
 import { logAudit } from "@/server/queries/audit";
 import {
-  getWorkshopWithType,
+  getWorkshopForCentre,
   getRoleGroupsForWorkshopType,
 } from "@/server/queries/session-group";
 import {
@@ -28,11 +28,9 @@ export async function createSessionGroup(
 
     if (!ctx.centreId) throw new Error("Compte sans centre associé");
 
-    const workshop = await getWorkshopWithType(validated.workshopId);
+    // null = atelier inexistant OU non autorisé pour ce centre (même message, pas de fuite d'info)
+    const workshop = await getWorkshopForCentre(validated.workshopId, ctx.centreId);
     if (!workshop) throw new Error("Atelier introuvable");
-    if (workshop.centreId !== null && workshop.centreId !== ctx.centreId) {
-      throw new Error("Atelier non autorisé pour ce centre");
-    }
 
     // Load slots for the chosen group to get metier names + is_optional
     const slots = await db.query.workshopRoleSlot.findMany({
