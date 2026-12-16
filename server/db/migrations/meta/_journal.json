@@ -169,6 +169,13 @@
       "when": 1793809534688,
       "tag": "0023_admin_supervision",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797415011129,
+      "tag": "0024_useful_chat",
+      "breakpoints": true
     }
   ]
 }

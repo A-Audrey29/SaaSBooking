@@ -12,3 +12,4 @@ export * from "./ticket";
 export * from "./password-reset";
 export * from "./user-invitation";
 export * from "./workshop";
+export * from "./directory-booking";

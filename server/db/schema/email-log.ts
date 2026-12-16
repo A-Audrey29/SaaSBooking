@@ -20,6 +20,9 @@ export const EMAIL_LOG_TYPES = [
   "cancellation",
   "password_reset",
   "contact",
+  "directory_request",
+  "directory_response",
+  "directory_cancellation",
 ] as const;
 
 /**

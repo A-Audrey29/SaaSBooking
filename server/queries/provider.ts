@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, isNull } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/server/db/client";
 
 export async function getProviderById(providerId: string) {
@@ -39,6 +39,8 @@ export async function listAllProviders() {
       metierNom: schema.metier.nom,
       bio: schema.provider.bio,
       createdAt: schema.provider.createdAt,
+      // Has a login → can answer directory requests in /pro (userId itself is not exposed)
+      hasAccount: sql<boolean>`${schema.provider.userId} IS NOT NULL`,
     })
     .from(schema.provider)
     .leftJoin(schema.metier, eq(schema.provider.metierId, schema.metier.id))
