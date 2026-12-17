@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { buildNewSessionQuery, type NewSessionDraft } from "./new-session-query";
 
 interface Workshop {
   id: string;
@@ -35,13 +36,15 @@ interface RoleGroup {
 interface Props {
   workshops: Workshop[];
   getRoleGroups: (workshopTypeId: string) => Promise<RoleGroup[]>;
+  /** "← Modifier la séance" from Disponibilités: reopen the form with the choices already made. */
+  initialDraft?: NewSessionDraft | null;
 }
 
 // Wizard à 3 étapes :
 // 1 — Atelier + configuration de rôles (fusionnés)
 // 2 — Rôles à activer pour cette séance
 // 3 — Informations (nom, numéro session, nb séances, notes)
-export function SessionForm({ workshops, getRoleGroups }: Props) {
+export function SessionForm({ workshops, getRoleGroups, initialDraft }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -61,6 +64,33 @@ export function SessionForm({ workshops, getRoleGroups }: Props) {
   const [sessionNumber, setSessionNumber] = useState<number>(1);
   const [seanceNumber, setSeanceNumber] = useState<number>(1);
   const [notes, setNotes] = useState("");
+
+  // Pre-fill once from a draft (coming back from Disponibilités). Opens on step 2 (roles),
+  // "Retour" leads to step 1. Unknown workshop / group in the draft → plain empty form.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !initialDraft) return;
+    prefilled.current = true;
+    const w = workshops.find((x) => x.id === initialDraft.workshopId);
+    if (!w?.typeId) return;
+    setSelectedWorkshop(w);
+    setNom(initialDraft.nom);
+    setSessionNumber(initialDraft.sessionNumber);
+    setSeanceNumber(initialDraft.seanceNumber);
+    setNotes(initialDraft.notes ?? "");
+    setLoadingGroups(true);
+    getRoleGroups(w.typeId)
+      .then((groups) => {
+        setRoleGroups(groups);
+        const group = groups.find((g) => g.id === initialDraft.workshopRoleGroupId);
+        if (!group) return;
+        setSelectedGroup(group);
+        const validIds = new Set(group.workshopRoleSlots.map((rs) => rs.id));
+        setCheckedSlotIds(new Set(initialDraft.checkedSlotIds.filter((id) => validIds.has(id))));
+        setStep(2);
+      })
+      .finally(() => setLoadingGroups(false));
+  }, [initialDraft, workshops, getRoleGroups]);
 
   const handleSelectWorkshop = (w: Workshop) => {
     setSelectedWorkshop(w);
@@ -110,7 +140,8 @@ export function SessionForm({ workshops, getRoleGroups }: Props) {
     // Pré-remplir le nom avec le nom de l'atelier sélectionné
     if (!nom && selectedWorkshop) setNom(selectedWorkshop.nom);
     // Réinitialiser le numéro de séance à 1 pour chaque nouvelle séance
-    setSeanceNumber(1);
+    // (sauf retour depuis Disponibilités : on garde la valeur déjà saisie)
+    if (!initialDraft) setSeanceNumber(1);
     setStep(3);
   };
 
@@ -126,16 +157,17 @@ export function SessionForm({ workshops, getRoleGroups }: Props) {
       .filter((s) => checkedSlotIds.has(s.id))
       .map((s) => s.metier.nom);
 
-    const p = new URLSearchParams();
-    if (metierNoms.length > 0) p.set("metiers", metierNoms.join(","));
-    p.set("workshopId", selectedWorkshop.id);
-    p.set("workshopRoleGroupId", selectedGroup.id);
-    p.set("checkedSlotIds", checkedList.join(","));
-    p.set("nom", nom.trim());
-    p.set("sessionNumber", String(sessionNumber));
-    p.set("seanceNumber", String(seanceNumber));
-    if (notes.trim()) p.set("notes", notes.trim());
-    router.push(`/app/availability?${p.toString()}`);
+    const query = buildNewSessionQuery({
+      workshopId: selectedWorkshop.id,
+      workshopRoleGroupId: selectedGroup.id,
+      checkedSlotIds: checkedList,
+      nom: nom.trim(),
+      sessionNumber,
+      seanceNumber,
+      notes: notes.trim() || undefined,
+      metierNoms,
+    });
+    router.push(`/app/availability?${query}`);
   };
 
   const canProceedStep1 = !!selectedWorkshop && !loadingGroups && !isPending;

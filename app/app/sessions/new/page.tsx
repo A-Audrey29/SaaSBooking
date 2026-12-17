@@ -2,9 +2,16 @@ import { requireRole } from "@/server/context/server-context";
 import { listWorkshopsForCentre } from "@/server/queries/session-group";
 import { fetchRoleGroups } from "./session.actions";
 import { SessionForm } from "./session-form";
+import { parseNewSessionDraft } from "./new-session-query";
 
-export default async function NewSessionPage() {
+interface Props {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function NewSessionPage({ searchParams }: Props) {
   const ctx = await requireRole("referent");
+  // Present when coming back from Disponibilités with "← Modifier la séance"
+  const initialDraft = parseNewSessionDraft(await searchParams);
 
   if (!ctx.centreId) {
     return (
@@ -28,6 +35,7 @@ export default async function NewSessionPage() {
         <SessionForm
           workshops={workshops}
           getRoleGroups={fetchRoleGroups}
+          initialDraft={initialDraft}
         />
       )}
     </div>
