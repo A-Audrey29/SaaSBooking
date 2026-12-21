@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useTransition, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
@@ -9,6 +10,8 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { sendCartRequests } from "./availability.actions";
+import { ALL_VILLES, isProviderShown, listVilles } from "./provider-filter";
+import { buildNewSessionQuery } from "@/app/app/sessions/new/new-session-query";
 import type { ProviderDispoRow, SessionGroupCart } from "@/server/queries/referent-availability";
 
 // ── Helpers date ──────────────────────────────────────────────────────────────
@@ -184,6 +187,7 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
   const [monthStart, setMonthStart] = useState(() => startOfMonth(new Date()));
   const [filterMetiers, setFilterMetiers] = useState<Set<string>>(() => new Set());
   const [filterAtelierId, setFilterAtelierId] = useState<string>("");
+  const [filterVille, setFilterVille] = useState<string>(ALL_VILLES);
   const [hoveredSlot, setHoveredSlot] = useState<SlotBlock | null>(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [hoveredBlockSlot, setHoveredBlockSlot] = useState<{ blockId: string; slot: number } | null>(null);
@@ -230,6 +234,8 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
     [providers]
   );
 
+  const villes = useMemo(() => listVilles(providers), [providers]);
+
   const days = useMemo(
     () =>
       Array.from({ length: 7 }, (_, i) => {
@@ -254,7 +260,7 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
   const metiersPerDayInMonth = useMemo(() => {
     const map = new Map<string, Set<string>>();
     for (const p of providers) {
-      if (filterMetiers.size > 0 && !filterMetiers.has(p.metierNom)) continue;
+      if (!isProviderShown(p, filterMetiers, filterVille)) continue;
       for (const a of p.availabilities) {
         if (a.kind !== "available") continue;
         const start = new Date(a.startAt);
@@ -265,13 +271,13 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
       }
     }
     return map;
-  }, [providers, filterMetiers]);
+  }, [providers, filterMetiers, filterVille]);
 
   // Map dayISO → providerId[] ordonnés (pour assigner les sous-colonnes)
   const providerColumnsPerDay = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const p of providers) {
-      if (filterMetiers.size > 0 && !filterMetiers.has(p.metierNom)) continue;
+      if (!isProviderShown(p, filterMetiers, filterVille)) continue;
       for (const a of p.availabilities) {
         const start = new Date(a.startAt);
         if (start < weekStart || start >= addWeeks(weekStart, 1)) continue;
@@ -283,12 +289,12 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
       }
     }
     return map;
-  }, [providers, weekStart, filterMetiers]);
+  }, [providers, weekStart, filterMetiers, filterVille]);
 
   const blocks = useMemo<SlotBlock[]>(() => {
     const result: SlotBlock[] = [];
     for (const p of providers) {
-      if (filterMetiers.size > 0 && !filterMetiers.has(p.metierNom)) continue;
+      if (!isProviderShown(p, filterMetiers, filterVille)) continue;
       const color = metierColor(p.metierNom, allMetiers);
       for (const a of p.availabilities) {
         const start = new Date(a.startAt);
@@ -327,16 +333,16 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
       }
     }
     return result;
-  }, [providers, weekStart, filterMetiers, allMetiers, providerColumnsPerDay]);
+  }, [providers, weekStart, filterMetiers, filterVille, allMetiers, providerColumnsPerDay]);
 
   const visibleProviderCount = useMemo(() => {
     const ids = new Set(
       providers
-        .filter((p) => filterMetiers.size === 0 || filterMetiers.has(p.metierNom))
+        .filter((p) => isProviderShown(p, filterMetiers, filterVille))
         .map((p) => p.providerId)
     );
     return ids.size;
-  }, [providers, filterMetiers]);
+  }, [providers, filterMetiers, filterVille]);
 
   const gridTop = SLOTS[0];
 
@@ -353,7 +359,7 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
     const seen = new Set<string>();
 
     for (const p of providers) {
-      if (filterMetiers.size > 0 && !filterMetiers.has(p.metierNom)) continue;
+      if (!isProviderShown(p, filterMetiers, filterVille)) continue;
       for (const a of p.availabilities) {
         const aStart = new Date(a.startAt);
         const aEnd = new Date(a.endAt);
@@ -517,10 +523,37 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
     <div className={hasCart ? "grid gap-6 items-start" : "space-y-4"} style={hasCart ? { gridTemplateColumns: "1fr 300px" } : undefined}>
       {/* ── Colonne gauche : calendrier ── */}
       <div className="space-y-4">
+        {sessionGroup ? (
+          <SessionBanner
+            sessionGroup={sessionGroup}
+            atelierNom={
+              sessionGroup.newSessionParams
+                ? ateliers.find((a) => a.id === sessionGroup.newSessionParams!.workshopId)?.nom ?? null
+                : null
+            }
+            colorOf={(m) => metierColor(m, allMetiers)}
+          />
+        ) : (
+          <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 flex flex-wrap items-center justify-between gap-3">
+            <p>
+              <span className="font-semibold">Consultation seule.</span> Pour réserver un prestataire, créez
+              d&apos;abord une séance : le calendrier vous proposera alors les métiers demandés par l&apos;atelier.
+            </p>
+            <Link
+              href="/app/sessions/new"
+              className="shrink-0 rounded-md bg-blue-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800"
+            >
+              Nouvelle séance
+            </Link>
+          </div>
+        )}
+
         {/* Barre de contrôles */}
         <div className="flex flex-wrap items-center gap-3">
-          {ateliers.length > 0 && (
+          {/* Pendant une séance, ce menu ne changerait pas la séance commandée : on le masque. */}
+          {!sessionGroup && ateliers.length > 0 && (
             <select
+              aria-label="Filtrer par atelier"
               value={filterAtelierId}
               onChange={(e) => {
                 const id = e.target.value;
@@ -537,7 +570,21 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
             </select>
           )}
 
-          {metierNoms.length > 0 && (
+          {villes.length > 1 && (
+            <select
+              aria-label="Filtrer par ville"
+              value={filterVille}
+              onChange={(e) => setFilterVille(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value={ALL_VILLES}>Toutes les villes</option>
+              {villes.map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          )}
+
+          {!sessionGroup && metierNoms.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-50 px-3 py-1 text-xs text-orange-700">
               Filtré sur : {metierNoms.join(" · ")}
             </span>
@@ -892,7 +939,7 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
             <p className="text-sm font-medium text-muted-foreground">Aucune disponibilité déclarée cette semaine pour :</p>
             <ul className="space-y-1">
               {providers
-                .filter((p) => filterMetiers.size === 0 || filterMetiers.has(p.metierNom))
+                .filter((p) => isProviderShown(p, filterMetiers, filterVille))
                 .map((p) => (
                   <li key={p.providerId} className="flex items-center gap-2 text-sm">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: metierColor(p.metierNom, allMetiers) }} />
@@ -1117,7 +1164,9 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
                               {alreadyInCart ? "✓ Ajouté" : "Ajouter →"}
                             </button>
                           ) : (
-                            <span className="text-[10px] text-muted-foreground shrink-0">Slot indispo</span>
+                            <span className="text-[10px] text-muted-foreground shrink-0 text-right">
+                              {sessionGroup ? "Métier non demandé pour cette séance" : "Consultation seule"}
+                            </span>
                           )}
                         </div>
                       );
@@ -1156,6 +1205,69 @@ export function AvailabilityReferentClient({ providers, metierNoms, sessionGroup
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Bandeau « séance en cours » ──────────────────────────────────────────────
+
+/**
+ * Shows which session is being organised, where we are in the flow, and how to go back.
+ * The calendar can only book the métiers of THIS session.
+ */
+function SessionBanner({
+  sessionGroup,
+  atelierNom,
+  colorOf,
+}: {
+  sessionGroup: SessionGroupCart;
+  atelierNom: string | null;
+  colorOf: (metier: string) => string;
+}) {
+  const isNew = sessionGroup.id === "";
+  const backHref = isNew && sessionGroup.newSessionParams
+    ? `/app/sessions/new?${buildNewSessionQuery(sessionGroup.newSessionParams)}`
+    : `/app/sessions/${sessionGroup.id}`;
+
+  return (
+    <div className="rounded-lg border-2 border-primary/30 bg-primary/5 px-5 py-4">
+      <nav aria-label="Étapes" className="text-xs text-muted-foreground">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          <li>{isNew ? "Nouvelle séance" : "Séance"}</li>
+          <li aria-hidden="true">›</li>
+          <li className="font-semibold text-foreground" aria-current="step">Choix des prestataires</li>
+          <li aria-hidden="true">›</li>
+          <li>Envoi des demandes</li>
+        </ol>
+      </nav>
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Vous organisez</p>
+          <p className="text-lg font-semibold leading-tight">
+            {atelierNom && atelierNom !== sessionGroup.nom ? `${atelierNom} — ` : ""}
+            {sessionGroup.nom}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Métiers à couvrir :</span>
+            {sessionGroup.requiredRoles.map((role) => (
+              <span key={role} className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-0.5">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorOf(role) }} />
+                {role}
+              </span>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Seuls les prestataires de ces métiers peuvent être ajoutés. Cliquez sur une disponibilité dans le
+            calendrier, puis « Ajouter → ».
+          </p>
+        </div>
+        <Link
+          href={backHref}
+          className="shrink-0 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent"
+        >
+          ← {isNew ? "Modifier la séance" : "Retour à la séance"}
+        </Link>
+      </div>
     </div>
   );
 }
