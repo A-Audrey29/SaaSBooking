@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, isNull, isNotNull, and, or, count, min, sql, not, inArray } from "drizzle-orm";
+import { eq, isNull, isNotNull, and, or, count, min, sql, not } from "drizzle-orm";
 import { db, schema } from "@/server/db/client";
 import { canCentreUseWorkshop } from "@/server/lib/workshop-access";
 
@@ -75,30 +75,6 @@ export async function listWorkshopsForCentre(centreId: string) {
     ...w,
     defaultRoles: w.typeId ? (rolesByType.get(w.typeId) ?? []) : [],
   }));
-}
-
-/**
- * Distinct métier names required by the given workshop types, across ALL their role groups
- * (listWorkshopsForCentre only reads the first group, for display).
- */
-export async function listMetierNomsForWorkshopTypes(typeIds: readonly string[]): Promise<string[]> {
-  if (typeIds.length === 0) return [];
-  const rows = await db
-    .selectDistinct({ nom: schema.metier.nom })
-    .from(schema.workshopRoleSlot)
-    .innerJoin(
-      schema.workshopRoleGroup,
-      eq(schema.workshopRoleSlot.workshopRoleGroupId, schema.workshopRoleGroup.id)
-    )
-    .innerJoin(schema.metier, eq(schema.workshopRoleSlot.metierId, schema.metier.id))
-    .where(
-      and(
-        inArray(schema.workshopRoleGroup.workshopTypeId, [...typeIds]),
-        isNull(schema.workshopRoleGroup.deletedAt),
-        isNull(schema.workshopRoleSlot.deletedAt)
-      )
-    );
-  return rows.map((r) => r.nom);
 }
 
 export type WorkshopForCentre = Awaited<ReturnType<typeof listWorkshopsForCentre>>[number];

@@ -6,8 +6,7 @@ import {
   buildSyntheticCart,
   type NewSessionParams,
 } from "@/server/queries/referent-availability";
-import { listMetierNomsForWorkshopTypes, listWorkshopsForCentre } from "@/server/queries/session-group";
-import { capMetierNoms } from "./provider-filter";
+import { listWorkshopsForCentre } from "@/server/queries/session-group";
 import { AvailabilityReferentClient } from "./availability-referent-client";
 
 function startOfWeek(d: Date): Date {
@@ -78,24 +77,9 @@ export default async function AvailabilityPage({ searchParams }: Props) {
     listWorkshopsForCentre(ctx.centreId),
   ]);
 
-  // Passerelle CAP only: offer providers whose métier is required by the centre's workshops
-  // or by the session in progress. Directory-only métiers stay in the Annuaire page.
-  const workshopTypeIds = [...new Set(ateliers.map((w) => w.typeId).filter((id): id is string => !!id))];
-  const sessionMetiers = sessionGroup
-    ? [
-        ...sessionGroup.requiredRoles,
-        ...sessionGroup.occurrences.flatMap((o) => o.ticketSlots.map((s) => s.providerRole)),
-      ]
-    : [];
-  const allowedMetiers = capMetierNoms(
-    await listMetierNomsForWorkshopTypes(workshopTypeIds),
-    sessionMetiers
-  );
-  // Empty list = centre without CAP workshop: offer nobody (getProvidersDisposForCentre would return everyone)
-  const providers =
-    allowedMetiers.length > 0
-      ? await getProvidersDisposForCentre(ctx.centreId, from, to, allowedMetiers)
-      : [];
+  // Every provider is shown (read-only view). Booking stays limited to the métiers of the session
+  // in progress: the client greys out the others, and sendCartRequests refuses a mismatch.
+  const providers = await getProvidersDisposForCentre(ctx.centreId, from, to);
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-6">
