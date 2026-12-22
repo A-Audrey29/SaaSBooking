@@ -62,24 +62,33 @@ export async function listDirectoryRequestsForProvider(providerId: string) {
 export type ProviderDirectoryRequest = Awaited<ReturnType<typeof listDirectoryRequestsForProvider>>[number];
 
 /**
- * Time ranges where a provider is already engaged, in [from, to]:
+ * Time ranges where each provider is already engaged, in [from, to]:
  * - Passerelle CAP: ticket_slot pending or confirmed (dated occurrence)
  * - Directory: confirmed requests
+ * Used by both flows so that one provider is never booked twice at the same time.
  */
-export async function getProviderBusyIntervals(
-  providerId: string,
+export async function getProvidersBusyIntervals(
+  providerIds: readonly string[],
   from: Date,
   to: Date,
   conn: DbOrTx = db
-): Promise<Interval[]> {
+): Promise<Map<string, Interval[]>> {
+  const byProvider = new Map<string, Interval[]>();
+  if (providerIds.length === 0) return byProvider;
+  const ids = [...providerIds];
+
   const cap = await conn
-    .select({ startAt: schema.occurrence.startAt, endAt: schema.occurrence.endAt })
+    .select({
+      providerId: schema.ticketSlot.providerId,
+      startAt: schema.occurrence.startAt,
+      endAt: schema.occurrence.endAt,
+    })
     .from(schema.ticketSlot)
     .innerJoin(schema.ticket, eq(schema.ticketSlot.ticketId, schema.ticket.id))
     .innerJoin(schema.occurrence, eq(schema.ticket.occurrenceId, schema.occurrence.id))
     .where(
       and(
-        eq(schema.ticketSlot.providerId, providerId),
+        inArray(schema.ticketSlot.providerId, ids),
         inArray(schema.ticketSlot.statut, ["pending", "confirmed"]),
         isNull(schema.ticketSlot.deletedAt),
         isNull(schema.ticket.deletedAt),
@@ -92,11 +101,15 @@ export async function getProviderBusyIntervals(
     );
 
   const directory = await conn
-    .select({ startAt: schema.directoryBooking.startAt, endAt: schema.directoryBooking.endAt })
+    .select({
+      providerId: schema.directoryBooking.providerId,
+      startAt: schema.directoryBooking.startAt,
+      endAt: schema.directoryBooking.endAt,
+    })
     .from(schema.directoryBooking)
     .where(
       and(
-        eq(schema.directoryBooking.providerId, providerId),
+        inArray(schema.directoryBooking.providerId, ids),
         eq(schema.directoryBooking.statut, "confirmed"),
         isNull(schema.directoryBooking.deletedAt),
         lt(schema.directoryBooking.startAt, to),
@@ -104,7 +117,22 @@ export async function getProviderBusyIntervals(
       )
     );
 
-  return [...cap, ...directory].filter(
-    (r): r is Interval => r.startAt !== null && r.endAt !== null
-  );
+  for (const r of [...cap, ...directory]) {
+    if (!r.providerId || !r.startAt || !r.endAt) continue;
+    const list = byProvider.get(r.providerId) ?? [];
+    list.push({ startAt: r.startAt, endAt: r.endAt });
+    byProvider.set(r.providerId, list);
+  }
+  return byProvider;
+}
+
+/** Same as getProvidersBusyIntervals, for a single provider. */
+export async function getProviderBusyIntervals(
+  providerId: string,
+  from: Date,
+  to: Date,
+  conn: DbOrTx = db
+): Promise<Interval[]> {
+  const byProvider = await getProvidersBusyIntervals([providerId], from, to, conn);
+  return byProvider.get(providerId) ?? [];
 }

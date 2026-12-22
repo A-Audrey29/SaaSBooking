@@ -10,6 +10,8 @@ import { logAudit } from "@/server/queries/audit";
 import { getWorkshopForCentre } from "@/server/queries/session-group";
 import { getProviderById } from "@/server/queries/provider";
 import { sendAssignmentEmail } from "@/server/emails/send-assignment";
+import { getProvidersBusyIntervals } from "@/server/queries/directory-booking";
+import { TRAVEL_BUFFER_MS, findBusyBooking } from "@/server/lib/interval";
 
 const CartSlotSchema = z.object({
   // En mode "new", ticketSlotId est le nom du métier (providerRole) car pas encore en DB
@@ -67,6 +69,22 @@ export async function sendCartRequests(input: SendCartInput): Promise<ActionResu
     const uniqueStarts = new Set(parsed.slots.map((s) => s.startAt.getTime()));
     if (uniqueStarts.size > 1) {
       return { ok: false, error: "Tous les prestataires doivent être planifiés au même créneau" };
+    }
+
+    // Hard check, server side: the calendar greys out busy providers, but its data can be
+    // stale (another centre booked meanwhile). Refuse before writing anything.
+    const busyByProvider = await getProvidersBusyIntervals(
+      parsed.slots.map((s) => s.providerId),
+      new Date(Math.min(...parsed.slots.map((s) => s.startAt.getTime())) - TRAVEL_BUFFER_MS),
+      new Date(Math.max(...parsed.slots.map((s) => s.endAt.getTime())) + TRAVEL_BUFFER_MS)
+    );
+    const busySlot = findBusyBooking(parsed.slots, busyByProvider);
+    if (busySlot) {
+      const provider = await getProviderById(busySlot.providerId);
+      return {
+        ok: false,
+        error: `${provider?.nom ?? "Ce prestataire"} est déjà pris sur ce créneau (30 min de trajet comprises). Choisissez un autre prestataire ou un autre horaire.`,
+      };
     }
 
     if (parsed.mode === "new") {
