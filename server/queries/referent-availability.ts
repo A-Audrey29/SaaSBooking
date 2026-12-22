@@ -1,7 +1,9 @@
 import "server-only";
 
-import { eq, isNull, and, inArray, lte, gte, asc, lt, gt } from "drizzle-orm";
+import { eq, isNull, and, inArray, lte, gte, asc } from "drizzle-orm";
 import { db, schema } from "@/server/db/client";
+import { TRAVEL_BUFFER_MS, widen } from "@/server/lib/interval";
+import { getProvidersBusyIntervals } from "@/server/queries/directory-booking";
 
 // ── Paramètres URL passés depuis le formulaire de création (mode "new") ───────
 
@@ -99,8 +101,8 @@ export interface ProviderDispoRow {
     kind: string;
   }[];
   /**
-   * Intervalles bloqués = occurrence pending ±30 min de buffer trajet.
-   * Utilisés côté UI pour le split visuel et le grisage. Non utilisés pour le blocage dur.
+   * Intervalles bloqués = intervention déjà prise (CAP pending/confirmed, annuaire confirmé)
+   * ±30 min de trajet. Grisage côté UI ; le blocage dur est refait côté serveur (sendCartRequests).
    */
   pendingIntervals: { startAt: Date; endAt: Date }[];
 }
@@ -159,42 +161,14 @@ export async function getProvidersDisposForCentre(
     )
     .orderBy(asc(schema.providerAvailability.startAt));
 
-  // 3. Créneaux déjà réservés (ticketSlot.statut = 'pending') pour ces prestataires dans la fenêtre
-  //    Chevauchement : slot.startAt < dispo.endAt AND slot.endAt > dispo.startAt
-  const pendingSlots = await db
-    .select({
-      providerId: schema.ticketSlot.providerId,
-      startAt: schema.occurrence.startAt,
-      endAt: schema.occurrence.endAt,
-    })
-    .from(schema.ticketSlot)
-    .innerJoin(schema.ticket, eq(schema.ticketSlot.ticketId, schema.ticket.id))
-    .innerJoin(schema.occurrence, eq(schema.ticket.occurrenceId, schema.occurrence.id))
-    .where(
-      and(
-        inArray(schema.ticketSlot.providerId, providerIds),
-        eq(schema.ticketSlot.statut, "pending"),
-        isNull(schema.ticketSlot.deletedAt),
-        isNull(schema.ticket.deletedAt),
-        isNull(schema.occurrence.deletedAt),
-        lte(schema.occurrence.startAt, to),
-        gte(schema.occurrence.endAt, from)
-      )
-    );
-
-  const BUFFER_MS = 30 * 60 * 1000; // 30 min buffer trajet
-
-  // Index : providerId → liste des intervalles pending ±30min buffer
-  const pendingByProvider = new Map<string, { startAt: Date; endAt: Date }[]>();
-  for (const s of pendingSlots) {
-    if (!s.providerId || !s.startAt || !s.endAt) continue;
-    const list = pendingByProvider.get(s.providerId) ?? [];
-    list.push({
-      startAt: new Date(s.startAt.getTime() - BUFFER_MS),
-      endAt: new Date(s.endAt.getTime() + BUFFER_MS),
-    });
-    pendingByProvider.set(s.providerId, list);
-  }
+  // 3. Périodes où le prestataire est déjà pris (CAP pending/confirmed + annuaire confirmé),
+  //    élargies de 30 min de trajet de chaque côté. Fenêtre élargie aussi, pour ne pas rater
+  //    une intervention juste avant/après la semaine affichée.
+  const busyByProvider = await getProvidersBusyIntervals(
+    providerIds,
+    new Date(from.getTime() - TRAVEL_BUFFER_MS),
+    new Date(to.getTime() + TRAVEL_BUFFER_MS)
+  );
 
   type DispoEntry = ProviderDispoRow["availabilities"][number];
 
@@ -212,7 +186,7 @@ export async function getProvidersDisposForCentre(
     metierNom: p.metierNom ?? "",
     ville: p.ville ?? null,
     availabilities: disposByProvider.get(p.providerId) ?? ([] as DispoEntry[]),
-    pendingIntervals: pendingByProvider.get(p.providerId) ?? [],
+    pendingIntervals: (busyByProvider.get(p.providerId) ?? []).map((i) => widen(i)),
   }));
 }
 
@@ -337,78 +311,4 @@ export async function getSessionGroupForCart(
     : [];
 
   return { id: sg.id, nom: sg.nom, durationMin: sg.durationMin, occurrences, requiredRoles };
-}
-
-/**
- * Retourne les prestataires ayant une dispo `available` qui chevauche [startAt, endAt]
- * pour un métier donné, en excluant ceux qui ont déjà un ticketSlot pending sur ce créneau.
- * Chevauchement : dispo.startAt < endAt AND dispo.endAt > startAt
- */
-export async function getProvidersAvailableForSlot(
-  metierNom: string,
-  startAt: Date,
-  endAt: Date
-): Promise<{ providerId: string; providerNom: string; ville: string | null }[]> {
-  const rows = await db
-    .select({
-      providerId: schema.provider.id,
-      providerNom: schema.provider.nom,
-      ville: schema.provider.ville,
-    })
-    .from(schema.provider)
-    .innerJoin(schema.metier, eq(schema.provider.metierId, schema.metier.id))
-    .innerJoin(
-      schema.providerAvailability,
-      and(
-        eq(schema.providerAvailability.providerId, schema.provider.id),
-        eq(schema.providerAvailability.kind, "available"),
-        isNull(schema.providerAvailability.deletedAt),
-        lt(schema.providerAvailability.startAt, endAt),
-        gt(schema.providerAvailability.endAt, startAt)
-      )
-    )
-    .where(
-      and(
-        eq(schema.metier.nom, metierNom),
-        isNull(schema.provider.deletedAt),
-        isNull(schema.metier.deletedAt)
-      )
-    )
-    .orderBy(schema.provider.nom);
-
-  // Dédoublonner (un prestataire peut avoir plusieurs dispos qui chevauchent)
-  const seen = new Set<string>();
-  const candidates = rows.filter((r) => {
-    if (seen.has(r.providerId)) return false;
-    seen.add(r.providerId);
-    return true;
-  });
-
-  if (candidates.length === 0) return [];
-
-  // Exclure les prestataires avec un ticketSlot pending qui chevauche [startAt-30min, endAt+30min]
-  // Le buffer 30 min reflète le temps de trajet nécessaire avant/après chaque intervention.
-  const BUFFER_MS = 30 * 60 * 1000;
-  const bufferedStart = new Date(startAt.getTime() - BUFFER_MS);
-  const bufferedEnd = new Date(endAt.getTime() + BUFFER_MS);
-  const candidateIds = candidates.map((c) => c.providerId);
-  const pendingRows = await db
-    .select({ providerId: schema.ticketSlot.providerId })
-    .from(schema.ticketSlot)
-    .innerJoin(schema.ticket, eq(schema.ticketSlot.ticketId, schema.ticket.id))
-    .innerJoin(schema.occurrence, eq(schema.ticket.occurrenceId, schema.occurrence.id))
-    .where(
-      and(
-        inArray(schema.ticketSlot.providerId, candidateIds),
-        eq(schema.ticketSlot.statut, "pending"),
-        isNull(schema.ticketSlot.deletedAt),
-        isNull(schema.ticket.deletedAt),
-        isNull(schema.occurrence.deletedAt),
-        lt(schema.occurrence.startAt, bufferedEnd),
-        gt(schema.occurrence.endAt, bufferedStart)
-      )
-    );
-
-  const blockedIds = new Set(pendingRows.map((r) => r.providerId).filter(Boolean) as string[]);
-  return candidates.filter((c) => !blockedIds.has(c.providerId));
 }
