@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { eq, isNull, and } from "drizzle-orm";
+import { eq, isNull, and, inArray } from "drizzle-orm";
 import { db, schema } from "@/server/db/client";
 import { requireRole } from "@/server/context/server-context";
 import { updateTicketSlotStatut } from "@/server/mutations/ticket-slot";
@@ -11,6 +11,7 @@ import { getWorkshopForCentre } from "@/server/queries/session-group";
 import { getProviderById } from "@/server/queries/provider";
 import { sendAssignmentEmail } from "@/server/emails/send-assignment";
 import { getProvidersBusyIntervals } from "@/server/queries/directory-booking";
+import { findMetierMismatch } from "./provider-filter";
 import { TRAVEL_BUFFER_MS, findBusyBooking } from "@/server/lib/interval";
 
 const CartSlotSchema = z.object({
@@ -87,6 +88,13 @@ export async function sendCartRequests(input: SendCartInput): Promise<ActionResu
       };
     }
 
+    // Hard check, server side: each provider must practise the métier of the role they are booked
+    // for (the calendar only offers those, but the request can be forged).
+    const mismatch = findMetierMismatch(await withRequestedRoles(parsed), await getMetierByProvider(parsed.slots));
+    if (mismatch) {
+      return { ok: false, error: "Ce prestataire n'exerce pas le métier demandé pour cette séance." };
+    }
+
     if (parsed.mode === "new") {
       return await handleNewSession(parsed, ctx);
     } else {
@@ -95,6 +103,46 @@ export async function sendCartRequests(input: SendCartInput): Promise<ActionResu
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erreur inconnue" };
   }
+}
+
+// ── Métier guard helpers ──────────────────────────────────────────────────────
+
+/** providerId → métier name, for the (non-deleted) providers of the cart. */
+async function getMetierByProvider(slots: SendCartInput["slots"]): Promise<Map<string, string>> {
+  const rows = await db
+    .select({ id: schema.provider.id, metierNom: schema.metier.nom })
+    .from(schema.provider)
+    .innerJoin(schema.metier, eq(schema.provider.metierId, schema.metier.id))
+    .where(
+      and(
+        inArray(schema.provider.id, [...new Set(slots.map((s) => s.providerId))]),
+        isNull(schema.provider.deletedAt)
+      )
+    );
+  return new Map(rows.map((r) => [r.id, r.metierNom]));
+}
+
+/**
+ * Role (métier name) each cart slot is booked for.
+ * New session: sent by the client, and matched against the workshop roles in handleNewSession.
+ * Existing session: read from the ticket_slot in DB (ids that are not UUIDs are left to the
+ * existing-session loop, which ignores unknown slots).
+ */
+async function withRequestedRoles(parsed: SendCartInput) {
+  if (parsed.mode === "new") {
+    return parsed.slots.map((s) => ({ providerId: s.providerId, role: s.providerRole ?? "" }));
+  }
+  const ids = parsed.slots.map((s) => s.ticketSlotId).filter((id) => z.string().uuid().safeParse(id).success);
+  const rows = ids.length
+    ? await db
+        .select({ id: schema.ticketSlot.id, role: schema.ticketSlot.providerRole })
+        .from(schema.ticketSlot)
+        .where(inArray(schema.ticketSlot.id, ids))
+    : [];
+  const roleById = new Map(rows.map((r) => [r.id, r.role]));
+  return parsed.slots
+    .filter((s) => roleById.has(s.ticketSlotId))
+    .map((s) => ({ providerId: s.providerId, role: roleById.get(s.ticketSlotId)! }));
 }
 
 // ── Mode "existing" ───────────────────────────────────────────────────────────

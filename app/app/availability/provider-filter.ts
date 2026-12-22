@@ -17,3 +17,28 @@ export function listVilles(providers: readonly { ville: string | null }[]): stri
     (a, b) => a.localeCompare(b, "fr")
   );
 }
+
+/**
+ * Métiers a centre may book for Passerelle CAP: those required by its workshops (set by the FEVES
+ * admin), plus those of the session being organised (kept even if a workshop changed since).
+ * Directory-only métiers (plumber, electrician…) are therefore never offered in this calendar.
+ */
+export function capMetierNoms(
+  workshopMetiers: readonly string[],
+  sessionMetiers: readonly string[]
+): string[] {
+  return [...new Set([...workshopMetiers, ...sessionMetiers].map((m) => m.trim()).filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b, "fr")
+  );
+}
+
+/**
+ * First requested slot whose provider does not practise the requested métier (or is unknown), or null.
+ * Server-side guard: the calendar only offers matching providers, but its request can be forged.
+ */
+export function findMetierMismatch<T extends { providerId: string; role: string }>(
+  slots: readonly T[],
+  metierByProvider: ReadonlyMap<string, string>
+): T | null {
+  return slots.find((s) => metierByProvider.get(s.providerId) !== s.role) ?? null;
+}

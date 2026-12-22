@@ -6,7 +6,8 @@ import {
   buildSyntheticCart,
   type NewSessionParams,
 } from "@/server/queries/referent-availability";
-import { listWorkshopsForCentre } from "@/server/queries/session-group";
+import { listMetierNomsForWorkshopTypes, listWorkshopsForCentre } from "@/server/queries/session-group";
+import { capMetierNoms } from "./provider-filter";
 import { AvailabilityReferentClient } from "./availability-referent-client";
 
 function startOfWeek(d: Date): Date {
@@ -72,11 +73,29 @@ export default async function AvailabilityPage({ searchParams }: Props) {
     return null;
   }
 
-  const [providers, sessionGroup, ateliers] = await Promise.all([
-    getProvidersDisposForCentre(ctx.centreId, from, to),
+  const [sessionGroup, ateliers] = await Promise.all([
     resolveSessionGroup(),
     listWorkshopsForCentre(ctx.centreId),
   ]);
+
+  // Passerelle CAP only: offer providers whose métier is required by the centre's workshops
+  // or by the session in progress. Directory-only métiers stay in the Annuaire page.
+  const workshopTypeIds = [...new Set(ateliers.map((w) => w.typeId).filter((id): id is string => !!id))];
+  const sessionMetiers = sessionGroup
+    ? [
+        ...sessionGroup.requiredRoles,
+        ...sessionGroup.occurrences.flatMap((o) => o.ticketSlots.map((s) => s.providerRole)),
+      ]
+    : [];
+  const allowedMetiers = capMetierNoms(
+    await listMetierNomsForWorkshopTypes(workshopTypeIds),
+    sessionMetiers
+  );
+  // Empty list = centre without CAP workshop: offer nobody (getProvidersDisposForCentre would return everyone)
+  const providers =
+    allowedMetiers.length > 0
+      ? await getProvidersDisposForCentre(ctx.centreId, from, to, allowedMetiers)
+      : [];
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-6">
