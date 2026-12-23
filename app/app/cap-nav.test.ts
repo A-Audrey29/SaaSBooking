@@ -6,7 +6,7 @@ const items = [
   { href: "/app/availability" },
   { href: "/app/providers" },
   { href: "/app/sessions/new" },
-  { href: "/contact" },
+  { href: "/app/contact" },
   { href: "/app/aide" },
 ];
 
@@ -18,7 +18,7 @@ describe("filterNavForCentre", () => {
   it("hides the CAP entries but keeps the directory, contact and FAQ for other centres", () => {
     expect(filterNavForCentre(items, false).map((i) => i.href)).toEqual([
       "/app/providers",
-      "/contact",
+      "/app/contact",
       "/app/aide",
     ]);
   });
