@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireCapCentre } from "@/server/queries/cap-access";
 import { requireRole } from "@/server/context/server-context";
 import {
   getProvidersDisposForCentre,
@@ -37,6 +38,7 @@ interface Props {
 export default async function AvailabilityPage({ searchParams }: Props) {
   const ctx = await requireRole("referent", "project_admin");
   if (!ctx.centreId) notFound();
+  await requireCapCentre(ctx.centreId);
 
   const params = await searchParams;
   const { metiers, sessionGroupId, occurrenceId } = params;
