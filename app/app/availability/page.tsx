@@ -72,11 +72,14 @@ export default async function AvailabilityPage({ searchParams }: Props) {
     return null;
   }
 
-  const [providers, sessionGroup, ateliers] = await Promise.all([
-    getProvidersDisposForCentre(ctx.centreId, from, to),
+  const [sessionGroup, ateliers] = await Promise.all([
     resolveSessionGroup(),
     listWorkshopsForCentre(ctx.centreId),
   ]);
+
+  // Every provider is shown (read-only view). Booking stays limited to the métiers of the session
+  // in progress: the client greys out the others, and sendCartRequests refuses a mismatch.
+  const providers = await getProvidersDisposForCentre(ctx.centreId, from, to);
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-6">

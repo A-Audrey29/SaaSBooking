@@ -17,3 +17,14 @@ export function listVilles(providers: readonly { ville: string | null }[]): stri
     (a, b) => a.localeCompare(b, "fr")
   );
 }
+
+/**
+ * First requested slot whose provider does not practise the requested métier (or is unknown), or null.
+ * Server-side guard: the calendar only offers matching providers, but its request can be forged.
+ */
+export function findMetierMismatch<T extends { providerId: string; role: string }>(
+  slots: readonly T[],
+  metierByProvider: ReadonlyMap<string, string>
+): T | null {
+  return slots.find((s) => metierByProvider.get(s.providerId) !== s.role) ?? null;
+}
