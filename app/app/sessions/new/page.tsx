@@ -1,3 +1,4 @@
+import { requireCapCentre } from "@/server/queries/cap-access";
 import { requireRole } from "@/server/context/server-context";
 import { listWorkshopsForCentre } from "@/server/queries/session-group";
 import { fetchRoleGroups } from "./session.actions";
@@ -21,6 +22,7 @@ export default async function NewSessionPage({ searchParams }: Props) {
     );
   }
 
+  await requireCapCentre(ctx.centreId);
   const workshops = await listWorkshopsForCentre(ctx.centreId);
 
   return (

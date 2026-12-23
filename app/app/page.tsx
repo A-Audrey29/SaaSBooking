@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapCentre } from "@/server/queries/cap-access";
 import { requireRole } from "@/server/context/server-context";
 import { listSessionGroupsForCentre } from "@/server/queries/session-group";
 import { SessionsListClient } from "./sessions-list-client";
@@ -14,6 +15,7 @@ export default async function ReferentHomePage() {
     );
   }
 
+  await requireCapCentre(ctx.centreId);
   const sessions = await listSessionGroupsForCentre(ctx.centreId);
 
   return (
