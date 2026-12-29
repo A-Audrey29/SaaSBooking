@@ -103,7 +103,7 @@ export default function AideReferentPage() {
           {
             question: "Comment voir les disponibilités d'un prestataire ?",
             answer:
-              "Dans la section Annuaire, ouvrez la fiche du prestataire. Ses créneaux disponibles sont affichés dans son calendrier.",
+              "Dans la section Disponibilités, le calendrier affiche les créneaux de tous les prestataires, avec des filtres par métier et par ville. La fiche de l'Annuaire ne montre pas de calendrier : elle donne les coordonnées du prestataire et permet de lui demander une intervention.",
           },
         ]}
       />
