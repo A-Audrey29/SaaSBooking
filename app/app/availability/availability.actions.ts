@@ -72,22 +72,6 @@ export async function sendCartRequests(input: SendCartInput): Promise<ActionResu
       return { ok: false, error: "Tous les prestataires doivent être planifiés au même créneau" };
     }
 
-    // Hard check, server side: the calendar greys out busy providers, but its data can be
-    // stale (another centre booked meanwhile). Refuse before writing anything.
-    const busyByProvider = await getProvidersBusyIntervals(
-      parsed.slots.map((s) => s.providerId),
-      new Date(Math.min(...parsed.slots.map((s) => s.startAt.getTime())) - TRAVEL_BUFFER_MS),
-      new Date(Math.max(...parsed.slots.map((s) => s.endAt.getTime())) + TRAVEL_BUFFER_MS)
-    );
-    const busySlot = findBusyBooking(parsed.slots, busyByProvider);
-    if (busySlot) {
-      const provider = await getProviderById(busySlot.providerId);
-      return {
-        ok: false,
-        error: `${provider?.nom ?? "Ce prestataire"} est déjà pris sur ce créneau (30 min de trajet comprises). Choisissez un autre prestataire ou un autre horaire.`,
-      };
-    }
-
     // Hard check, server side: each provider must practise the métier of the role they are booked
     // for (the calendar only offers those, but the request can be forged).
     const mismatch = findMetierMismatch(await withRequestedRoles(parsed), await getMetierByProvider(parsed.slots));
@@ -95,11 +79,41 @@ export async function sendCartRequests(input: SendCartInput): Promise<ActionResu
       return { ok: false, error: "Ce prestataire n'exerce pas le métier demandé pour cette séance." };
     }
 
-    if (parsed.mode === "new") {
-      return await handleNewSession(parsed, ctx);
-    } else {
-      return await handleExistingSession(parsed, ctx);
-    }
+    // Lock the providers' rows, then check availability and write, all before releasing the lock.
+    // Two centres sending the same provider at the same moment are serialised: the second one
+    // waits here, then sees the first booking and is refused. Rows are locked in id order so
+    // two carts with the same providers can never deadlock. Same lock as directory confirmation.
+    return await db.transaction(async (lockTx) => {
+      await lockTx
+        .select({ id: schema.provider.id })
+        .from(schema.provider)
+        .where(inArray(schema.provider.id, [...new Set(parsed.slots.map((s) => s.providerId))]))
+        .orderBy(schema.provider.id)
+        // "no key update", not "update": the writes below go through other connections whose
+        // foreign key to provider needs a key-share lock, which "update" would block forever.
+        .for("no key update");
+
+      // Hard check, server side: the calendar greys out busy providers, but its data can be
+      // stale (another centre booked meanwhile). Refuse before writing anything.
+      const busyByProvider = await getProvidersBusyIntervals(
+        parsed.slots.map((s) => s.providerId),
+        new Date(Math.min(...parsed.slots.map((s) => s.startAt.getTime())) - TRAVEL_BUFFER_MS),
+        new Date(Math.max(...parsed.slots.map((s) => s.endAt.getTime())) + TRAVEL_BUFFER_MS),
+        lockTx
+      );
+      const busySlot = findBusyBooking(parsed.slots, busyByProvider);
+      if (busySlot) {
+        const provider = await getProviderById(busySlot.providerId);
+        return {
+          ok: false as const,
+          error: `${provider?.nom ?? "Ce prestataire"} est déjà pris sur ce créneau (30 min de trajet comprises). Choisissez un autre prestataire ou un autre horaire.`,
+        };
+      }
+
+      return parsed.mode === "new"
+        ? await handleNewSession(parsed, ctx)
+        : await handleExistingSession(parsed, ctx);
+    });
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erreur inconnue" };
   }
